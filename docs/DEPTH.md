@@ -13,6 +13,7 @@
 | M5 | 业务裁决 | 把候选裁决为可接受或排除，记录业务依据和必要的数值。 | `src/aircheck/continuity_review/service.py`、`src/aircheck/continuity_review/review_rules.py` | `tests/test_policy.py` |
 | M6 | 线上事件 | 把停用、授权、观测和预约事件绑定在对象修订与生效时刻上。 | `src/aircheck/rights_notices/service.py`、`src/aircheck/rights_notices/fold.py` | `tests/test_events.py` |
 | M7 | 响应记录 | 记载查询序号与裁决，产生可对账的结果及操作证据。 | `src/aircheck/replay_receipt/service.py`、`src/aircheck/replay_receipt/present.py` | `tests/test_receipt.py` |
+| M8 | 检索签重放 | 重放已签发检索签：原排名锚定旧候选、当前目录空位补位，停播/撤回/收权不放行，重试不覆盖原签单。 | `src/aircheck/replay_receipt/replay.py`、`src/aircheck/desk.py`、`src/aircheck/http_api.py` | `tests/test_replay.py` |
 
 ## 运行约束与回归验证
 
@@ -28,5 +29,10 @@
 | TRAP-50 | 两条召回路径分数级差过大 | 采用秩融合，缩放后排序一致 | `src/aircheck/segment_postings/postings.py` | `tests/test_recall.py::TestRecall::test_rank_fusion_is_invariant_under_channel_scaling` |
 | TRAP-53 | 同批次其余请求有不同长度 | 按请求独立构造和裁决候选 | `src/aircheck/replay_receipt/service.py` | `tests/test_receipt.py::TestReceipt::test_mixed_batch_matches_single_request` |
 | TRAP-54 | 词典更新时旧检索条目被复用 | 联动更新各阶段版本与输入指纹 | `src/aircheck/airplay_cuts/service.py` | `tests/test_receipt.py::TestReceipt::test_revision_invalidates_every_stage_and_returns_from_new_process` |
+| TRAP-55 | 重查新鲜排名把仍可用的旧候选挤出上限 | 旧签候选按原排名锚定，补位候选只占剩余名额 | `src/aircheck/replay_receipt/replay.py` | `tests/test_replay.py::TestTicketReplay::test_rank_anchor_preserves_old_order_and_fills_only_free_slots` |
+| TRAP-56 | 切版或回滚后用同一单号重试覆盖原签单 | 重放只读 `served_requests`，原请求信封随签留存，重放不回写 | `src/aircheck/replay_receipt/replay.py`、`src/aircheck/replay_receipt/service.py` | `tests/test_replay.py::TestTicketReplay::test_withdrawn_track_stays_suppressed_across_rollback` |
+| TRAP-57 | 音轨停播、撤回或收权后重放仍放行 | 逐条按当前版目录、事件折叠与受众/授权核验并给出原因码 | `src/aircheck/replay_receipt/replay.py` | `tests/test_replay.py::TestTicketReplay::test_stopped_track_is_excluded_with_ledger_reason` |
+| TRAP-58 | 状态未变时重放结果或倒排计数漂移 | 复用同一管线与计数口径，行视图与原签逐字段一致 | `src/aircheck/replay_receipt/replay.py` | `tests/test_replay.py::TestTicketReplay::test_unchanged_replay_reproduces_receipt_and_inverted_counts` |
+| TRAP-59 | 跨身份承接他人检索签上下文 | 按 `市场:角色:名称` 归属，查无此签返回 404 | `src/aircheck/replay_receipt/replay.py` | `tests/test_replay.py::TestTicketReplay::test_replay_unknown_ticket_and_cross_owner_are_refused` |
 
-变动的完整示例在 `sample_data/recording-manifest.json`。依次执行登记、发布、正常查询、线上事件、退化查询、增量发布及回滚，由 `demo` 在独立台账重放。
+变动的完整示例在 `sample_data/recording-manifest.json`。依次执行登记、发布、正常查询、线上事件、退化查询、增量发布及回滚，由 `demo` 在独立台账重放；`demo` 输出另含 `replay_unchanged`、`replay_degraded`、`replay_restored` 三个检索签重放阶段与 `original_ticket_after_replays` 原签核对摘要。

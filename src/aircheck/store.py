@@ -14,6 +14,10 @@ def initialize(connection):
         raise RuntimeError(f'Unsupported catalog schema {existing}; expected {SCHEMA_VERSION}')
     if existing < SCHEMA_VERSION:
         connection.executescript(SCHEMA_PATH.read_text(encoding='utf-8'))
+    # 检索签重放需要原请求信封；旧台账平滑补列，不改动已签发的签单内容。
+    columns = {row[1] for row in connection.execute('PRAGMA table_info(served_requests)')}
+    if 'request_payload' not in columns:
+        connection.execute('ALTER TABLE served_requests ADD COLUMN request_payload TEXT')
 
 
 

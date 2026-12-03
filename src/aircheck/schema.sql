@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS served_requests (
     signal_head INTEGER NOT NULL,
     question TEXT NOT NULL,
     response TEXT NOT NULL,
+    request_payload TEXT,
     PRIMARY KEY(owner, request_id)
 );
 PRAGMA user_version=1;

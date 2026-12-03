@@ -5,12 +5,13 @@ from ..primitives import Problem, decode, fingerprint, stable
 
 
 def stored(connection, owner, request):
-    found = connection.execute('SELECT edition,signal_head,question,input_stamp,response FROM served_requests '
-                               'WHERE owner=? AND request_id=?',(owner,request)).fetchone()
+    found = connection.execute('SELECT edition,signal_head,question,input_stamp,response,request_payload '
+                               'FROM served_requests WHERE owner=? AND request_id=?',(owner,request)).fetchone()
     if found is None:
         return None
-    number,observed,question,signature,report = found
-    return dict(edition=number,signal_head=observed,question=question,input_stamp=signature,result=decode(report))
+    number,observed,question,signature,report,payload = found
+    return dict(edition=number,signal_head=observed,question=question,input_stamp=signature,
+                result=decode(report),envelope=decode(payload) if payload else None)
 
 
 def guard(connection, owner, request, message):
@@ -21,12 +22,14 @@ def guard(connection, owner, request, message):
     return record,signature
 
 
-def issue(connection, original, owner, stamp, frame, terms, retrieval, policy):
+def issue(connection, original, owner, stamp, frame, message, terms, retrieval, policy):
     values = render(frame,terms,retrieval,policy).summary()
-    row = (owner,frame.request,stamp,values['edition'],values['signal_head'],terms.original,stable(values))
-    info = connection.execute('''INSERT INTO served_requests VALUES (?,?,?,?,?,?,?)
+    row = (owner,frame.request,stamp,values['edition'],values['signal_head'],terms.original,
+           stable(values),stable(message))
+    info = connection.execute('''INSERT INTO served_requests VALUES (?,?,?,?,?,?,?,?)
         ON CONFLICT(owner,request_id) DO UPDATE SET
-        edition=excluded.edition,signal_head=excluded.signal_head,question=excluded.question,response=excluded.response
+        edition=excluded.edition,signal_head=excluded.signal_head,question=excluded.question,response=excluded.response,
+        request_payload=excluded.request_payload
         WHERE served_requests.input_stamp=excluded.input_stamp AND served_requests.response<>excluded.response''',row)
     if not info.rowcount and original is None:
         raise Problem('REQUEST_ID_CONFLICT','request',409)
@@ -36,6 +39,18 @@ def issue(connection, original, owner, stamp, frame, terms, retrieval, policy):
 def previous(connection, actor, follows):
     row = connection.execute('SELECT question,edition FROM served_requests WHERE owner=? AND request_id=?',(actor,follows)).fetchone()
     return {'question':row['question'],'edition':row['edition']} if row is not None else None
+
+
+def replay_ticket(connection, actor, message):
+    """检索签重放入口（实现见 :mod:`aircheck.replay_receipt.replay`）。"""
+    from .replay import replay_ticket as _replay_ticket
+
+    return _replay_ticket(connection, actor, message)
+
+
+# 常见调用别名：重放一个已签发的检索签。
+replay = replay_ticket
+replay_receipt = replay_ticket
 
 
 def reconcile(connection, capacity=150):

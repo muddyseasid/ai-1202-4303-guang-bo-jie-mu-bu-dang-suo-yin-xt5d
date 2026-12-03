@@ -11,7 +11,7 @@ PYTHONPATH=src python3 -m aircheck demo
 python3 -m unittest
 ```
 
-`demo` 使用临时台账，输出 `normal`、`degraded`、`updated` 与 `restored` 四个阶段。`initial_import.quarantine` 给出异常行号。`versions` 对应本次使用的词典、索引和业务裁决版号。`business_result` 是档案台编目员需要读取的结果。
+`demo` 使用临时台账，输出 `normal`、`degraded`、`updated` 与 `restored` 四个阶段，并附带 `replay_unchanged`、`replay_degraded`、`replay_restored` 三个检索签重放阶段及 `original_ticket_after_replays` 原签核对摘要。`initial_import.quarantine` 给出异常行号。`versions` 对应本次使用的词典、索引和业务裁决版号。`business_result` 是档案台编目员需要读取的结果。
 
 ## 常用命令
 
@@ -20,7 +20,7 @@ PYTHONPATH=src python3 -m aircheck bootstrap
 PYTHONPATH=src python3 -m aircheck status
 ```
 
-`bootstrap` 把随附数据写入空台账。`find-recording --input 文件` 读取一条 JSON 查询，`import`、`publish`、`rollback`、`signal` 接受同样的输入方式。`--input -` 从标准输入读取。请求结构见 [接口与数据说明](docs/SPEC.md)。
+`bootstrap` 把随附数据写入空台账。`find-recording --input 文件` 读取一条 JSON 查询，`import`、`publish`、`rollback`、`signal` 接受同样的输入方式；`replay --input 文件` 重放已签发的检索签（请求体用 `ticket` 指向原签 `request`，省略时按同一单号重放），原排名锚定旧候选并按空位补位，不覆盖原签单。`--input -` 从标准输入读取。请求结构见 [接口与数据说明](docs/SPEC.md)。
 
 ## 启动服务
 

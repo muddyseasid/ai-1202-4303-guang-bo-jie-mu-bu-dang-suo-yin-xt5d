@@ -5,6 +5,7 @@ from .segment_postings import service as finder
 from .continuity_review import service as review
 from .rights_notices import service as signals
 from .replay_receipt import service as results
+from .replay_receipt.replay import replay_ticket
 from .domain import MARKET, FIELD_RULES
 from .primitives import Principal, Problem, RequestFrame, integer, key, moment, record, vector
 from .store import Store
@@ -18,6 +19,10 @@ class QuerySession:
         self.owner = f'{identity.market}:{identity.role}:{identity.name}'
 
     def answer(self, raw):
+        if isinstance(raw, dict) and ('ticket' in raw or raw.get('replay')):
+            # 现有补档接口的重放模式：引用已签发检索签，结果走排名锚定合并，
+            # 且不会回写 served_requests 中的原签单。
+            return replay_ticket(self.conn, self.reader, raw)
         request = RequestFrame.read(record(raw,'query'),self.reader)
         origin = request.follows
         if origin and self.reader.name == 'anonymous':
@@ -28,7 +33,7 @@ class QuerySession:
         parsed = language.prepare(request,self.release,transcript)
         candidates = finder.retrieve(parsed,self.release,request,snapshot)
         output = review.decide(candidates,snapshot,request,parsed)
-        return results.issue(self.conn,earlier,self.owner,token,request,parsed,candidates,output)
+        return results.issue(self.conn,earlier,self.owner,token,request,raw,parsed,candidates,output)
 
 
 class Desk:
@@ -69,6 +74,14 @@ class Desk:
             session = QuerySession(sql,actor)
             queries = vector(arguments.get('queries'),'queries',24)
             return {'edition':session.release.number,'decisions':list(map(session.answer, queries))}
+
+    def replay(self, payload, actor):
+        """重放本身份已签发的检索签；只读原签单，返回当前目录的排名锚定结果。"""
+        with self.store.transaction() as sql:
+            return replay_ticket(sql, actor, payload)
+
+    replay_ticket = replay
+    replay_receipt = replay
 
     def bootstrap(self, plan):
         with self.store.transaction(write=True) as con:
